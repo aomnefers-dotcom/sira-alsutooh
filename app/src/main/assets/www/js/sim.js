@@ -18,6 +18,8 @@ const MAP = {
 };
 
 const ITEM_KINDS = ['slip', 'pan', 'melon', 'chick'];
+const GAPS = [[530, 610], [990, 1070]];
+const TRUCK_Y = 1095; // سطح سيارة الغاز بالزقاق
 const ITEM_WEIGHTS = [34, 20, 26, 20];
 const EMPTY_IN = { mx: 0, h: 0, hp: 0, j: 0, g: 0 };
 
@@ -32,6 +34,9 @@ class World {
     this.inp = {}; this.t = 0; this.phase = 'lobby'; this.pt = 0;
     this.nextItem = 1; this.itemTimer = 4; this.windT = 0; this.windDir = 0; this.windTimer = 20;
     this.round = 0; this.slowmo = 0; this.roundWinner = null; this.champ = null;
+    this.env = { tod: 'sunset', wx: 'clear' }; this.todOff = 0;
+    this.pc = 0; this.pcTimer = 1e9; this.evTimer = 15; this.lastEv = '';
+    this.kite = null; this.truck = null;
   }
 
   emit(e) { e.st = this.t; this.events.push(e); }
@@ -64,7 +69,7 @@ class World {
 
   startMatch() {
     this.players.forEach(p => p.wins = 0);
-    this.round = 0; this.champ = null;
+    this.round = 0; this.champ = null; this.todOff = Math.floor(Math.random() * 4);
     this.startRound();
   }
 
@@ -72,6 +77,14 @@ class World {
     this.round++;
     this.items = []; this.puddles = []; this.roundWinner = null;
     this.windT = 0; this.windTimer = rnd(14, 22); this.itemTimer = 2.5;
+    // وقت الجولة والطقس
+    const tod = ['sunset', 'night', 'noon', 'dawn'][(this.round - 1 + this.todOff) % 4];
+    const r = Math.random();
+    const wx = tod === 'night' ? (r < 0.25 ? 'rain' : 'clear') : (r < 0.2 ? 'dust' : r < 0.36 ? 'rain' : 'clear');
+    this.env = { tod, wx };
+    if (wx === 'dust') this.windTimer = rnd(5, 9);
+    this.pc = 0; this.pcTimer = tod === 'night' ? rnd(9, 18) : 1e9;
+    this.evTimer = rnd(11, 17); this.kite = null; this.truck = null; this.playT = 0; this.sudden = false;
     const sp = MAP.spawns.slice();
     // نخلط أماكن البداية
     for (let i = sp.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [sp[i], sp[j]] = [sp[j], sp[i]]; }
@@ -99,7 +112,7 @@ class World {
       this.pt -= dt;
       if (this.pt <= 0) {
         const champ = this.players.find(p => p.wins >= G.TARGET_WINS);
-        if (champ) { this.phase = 'matchEnd'; this.pt = 7; this.champ = champ.id; this.emit({ e: 'champ', id: champ.id }); }
+        if (champ) { this.phase = 'matchEnd'; this.pt = 8; this.champ = champ.id; this.emit({ e: 'champ', id: champ.id }); }
         else this.startRound();
       }
     } else if (this.phase === 'matchEnd') {
@@ -118,9 +131,18 @@ class World {
     if (this.phase === 'play') {
       this.windTimer -= sdt;
       if (this.windTimer <= 0) {
-        this.windDir = Math.random() < 0.5 ? -1 : 1; this.windT = 4.2; this.windTimer = rnd(17, 28);
+        const dust = this.env.wx === 'dust';
+        this.windDir = Math.random() < 0.5 ? -1 : 1; this.windT = dust ? 5 : 4.2; this.windTimer = dust ? rnd(8, 13) : rnd(17, 28);
         this.emit({ e: 'wind', d: this.windDir });
       }
+      this.playT += sdt;
+      if (!this.sudden && this.playT > 50) { this.sudden = true; this.itemTimer = 1; this.emit({ e: 'sudden' }); }
+      // انقطاع الكهرباء (بالليل)
+      this.pcTimer -= sdt;
+      if (this.pcTimer <= 0 && this.pc <= 0) { this.pc = 6.5; this.pcTimer = rnd(20, 32); this.emit({ e: 'pc' }); }
+      // أحداث بنص المعركة
+      this.evTimer -= sdt;
+      if (this.evTimer <= 0) { this.evTimer = rnd(14, 22); this.startEvent(); }
       this.itemTimer -= sdt;
       if (this.itemTimer <= 0) {
         this.itemTimer = rnd(4.5, 8);
@@ -131,11 +153,39 @@ class World {
         const w = alive[0];
         if (w) w.wins++;
         this.roundWinner = w ? w.id : -1;
-        this.phase = 'roundEnd'; this.pt = 3.4;
+        this.phase = 'roundEnd'; this.pt = 5.6;
         this.emit({ e: 'round', id: this.roundWinner });
       }
     }
     if (this.windT > 0) this.windT -= sdt;
+    if (this.pc > 0) { this.pc -= sdt; if (this.pc <= 0) this.emit({ e: 'gen' }); }
+    if (this.kite) {
+      this.kite.t -= sdt;
+      const p = this.get(this.kite.id);
+      if (!p || !p.alive || this.kite.t <= 0 || this.phase !== 'play') { this.kite = null; this.emit({ e: 'kiteoff' }); }
+      else if (p.heldBy == null) { p.vx += this.kite.dir * 1150 * sdt; p.vy = Math.max(-420, p.vy - 3300 * sdt); p.onGround = false; }
+    }
+    if (this.truck) { this.truck.t -= sdt; if (this.truck.t <= 0 || this.phase !== 'play') { this.truck = null; this.emit({ e: 'truckoff' }); } }
+  }
+
+  startEvent() {
+    const opts = ['tank', 'kite', 'truck'].filter(e => e !== this.lastEv);
+    const ev = opts[Math.floor(Math.random() * opts.length)];
+    this.lastEv = ev;
+    if (ev === 'tank') {
+      this.puddles = this.puddles.filter(u => u.k !== 'water');
+      this.puddles.push({ x: 800, y: 530, w: 372, t: 8, k: 'water' });
+      this.emit({ e: 'tank' });
+    } else if (ev === 'kite') {
+      const c = this.players.filter(p => p.alive && p.heldBy == null && p.invuln <= 0);
+      if (!c.length) return;
+      const p = c[Math.floor(Math.random() * c.length)];
+      this.kite = { id: p.id, t: 1.7, dir: p.x < 800 ? 1 : -1 };
+      this.emit({ e: 'kite', id: p.id, d: this.kite.dir, x: p.x, y: p.y - 100 });
+    } else {
+      this.truck = { g: Math.random() < 0.5 ? 0 : 1, t: 9 };
+      this.emit({ e: 'truck', g: this.truck.g });
+    }
   }
 
   wind() { return this.windT > 0 ? this.windDir : 0; }
@@ -201,7 +251,8 @@ class World {
       let mx = inp.mx || 0;
       if (p.dizzy > 0) mx = -mx; // دايخ من الطاوة: الاتجاهات تنعكس
       let speed = G.RUN * (holdingP ? 0.62 : 1) * (p.charge >= 0 ? 0.35 : 1);
-      let acc = p.onGround ? (p.inPuddle ? 420 : 3200) : 1700;
+      const wet = this.env.wx === 'rain';
+      let acc = p.onGround ? (p.inPuddle ? 420 : wet ? 1500 : 3200) : 1700;
       p.vx = approach(p.vx, mx * speed, acc * dt);
       if (Math.abs(mx) > 0.25 && p.charge < 0) p.face = mx > 0 ? 1 : -1;
       if (jP && this.phase === 'play') {
@@ -210,7 +261,7 @@ class World {
         else if (this.holdKind(p) === 'chick') { p.vy = Math.min(p.vy, -520); this.emit({ e: 'flap', x: p.x, y: p.y - 80 }); }
       }
       // تزحلگ بالبطيخ
-      if (p.inPuddle && Math.abs(p.vx) > 240 && Math.random() < dt * 1.6) {
+      if (((p.inPuddle && Math.abs(p.vx) > 240 && Math.random() < dt * 1.6) || (wet && p.onGround && Math.abs(p.vx) > 330 && Math.random() < dt * 0.3))) {
         p.stun = 0.75; p.rotV = -p.face * 9; p.vy = -380; p.onGround = false;
         this.emit({ e: 'slipfall', x: p.x, y: p.y - 50 });
       }
@@ -235,6 +286,13 @@ class World {
 
     const landedFast = this.moveBody(p, dt, G.PHW, G.PHH, true);
     if (landedFast && p.stun > 0) this.emit({ e: 'thud', x: p.x, y: p.y, p: landedFast });
+    if (this.truck && p.vy > 0 && p.y > TRUCK_Y && p.y < TRUCK_Y + 120) {
+      const gp = GAPS[this.truck.g];
+      if (p.x > gp[0] - 10 && p.x < gp[1] + 10) {
+        p.y = TRUCK_Y; p.vy = -1780; p.stun = 0.35; p.rotV = (Math.random() < 0.5 ? -1 : 1) * 9;
+        this.emit({ e: 'boing', x: (gp[0] + gp[1]) / 2, y: TRUCK_Y - 40, id: p.id });
+      }
+    }
 
     // بالبركة؟
     p.inPuddle = false;
@@ -324,7 +382,7 @@ class World {
     this.releaseHeld(v);
     this.dropItem(v);
     v.dmg = Math.min(999, v.dmg + dmg);
-    const kb = base + growth * v.dmg;
+    const kb = (base + growth * v.dmg) * (this.sudden ? 1.5 : 1);
     const len = Math.hypot(dx, dy) || 1;
     v.vx = dx / len * kb; v.vy = dy / len * kb;
     v.onGround = false;
@@ -505,7 +563,7 @@ class World {
     // بركة بطيخ على السطح الي تحته
     let top = null;
     for (const s of MAP.solids) if (it.x > s.x && it.x < s.x + s.w && s.y >= it.y - 30) { if (top === null || s.y < top) top = s.y; }
-    if (top !== null && top - it.y < 140) this.puddles.push({ x: it.x, y: top, w: 170, t: 8 });
+    if (top !== null && top - it.y < 140) this.puddles.push({ x: it.x, y: top, w: 170, t: 8, k: 'melon' });
     for (const v of this.players) {
       if (!v.alive) continue;
       const dx = v.x - it.x, dy = (v.y - 45) - it.y;
@@ -614,9 +672,10 @@ class World {
     const r = v => Math.round(v);
     return {
       t: 's', st: +this.t.toFixed(3), rd: this.round, ph: this.phase, pt: +this.pt.toFixed(2), w: this.wind(), rw: this.roundWinner, ch: this.champ,
+      en: [this.env.tod, this.env.wx, this.pc > 0 ? 1 : 0], kt: this.kite ? [this.kite.id, this.kite.dir] : 0, tr: this.truck ? this.truck.g : -1,
       p: this.players.map(p => [p.id, r(p.x), r(p.y), r(p.vx), r(p.vy), +p.rot.toFixed(2), p.face, Math.round(p.dmg), this.flags(p), p.act, +p.actT.toFixed(2), +p.charge.toFixed(2), p.wins, p.hold != null ? this.holdKind(p) : 0]),
       it: this.items.map(i => [i.id, i.k, r(i.x), r(i.y), +i.rot.toFixed(2), i.state === 'held' ? 1 : 0, i.face || 1, i.life < 3 ? 1 : 0]),
-      pu: this.puddles.map(u => [r(u.x), r(u.y), u.w, +u.t.toFixed(1)]),
+      pu: this.puddles.map(u => [r(u.x), r(u.y), u.w, +u.t.toFixed(1), u.k === 'water' ? 1 : 0]),
     };
   }
   flags(p) {
@@ -628,17 +687,20 @@ class World {
 function worldToRender(w) {
   return {
     st: w.t, rd: w.round, ph: w.phase, pt: w.pt, w: w.wind(), rw: w.roundWinner, ch: w.champ,
+    env: { tod: w.env.tod, wx: w.env.wx, pc: w.pc > 0 }, kite: w.kite ? { id: w.kite.id, d: w.kite.dir } : null, truck: w.truck ? w.truck.g : -1,
     p: w.players.map(p => ({ id: p.id, x: p.x, y: p.y, vx: p.vx, vy: p.vy, rot: p.rot, face: p.face, dmg: Math.round(p.dmg), fl: w.flags(p), act: p.act, actT: p.actT, charge: p.charge, wins: p.wins, hk: p.hold != null ? w.holdKind(p) : 0 })),
     it: w.items.map(i => ({ id: i.id, k: i.k, x: i.x, y: i.y, rot: i.rot, held: i.state === 'held', face: i.face || 1, blink: i.life < 3 })),
-    pu: w.puddles.map(u => ({ x: u.x, y: u.y, w: u.w, t: u.t })),
+    pu: w.puddles.map(u => ({ x: u.x, y: u.y, w: u.w, t: u.t, k: u.k || 'melon' })),
   };
 }
 
 function snapToRender(s) {
   return {
     st: s.st, rd: s.rd, ph: s.ph, pt: s.pt, w: s.w, rw: s.rw, ch: s.ch,
+    env: s.en ? { tod: s.en[0], wx: s.en[1], pc: !!s.en[2] } : { tod: 'sunset', wx: 'clear', pc: false },
+    kite: s.kt ? { id: s.kt[0], d: s.kt[1] } : null, truck: s.tr == null ? -1 : s.tr,
     p: s.p.map(a => ({ id: a[0], x: a[1], y: a[2], vx: a[3], vy: a[4], rot: a[5], face: a[6], dmg: a[7], fl: a[8], act: a[9], actT: a[10], charge: a[11], wins: a[12], hk: a[13] })),
     it: s.it.map(a => ({ id: a[0], k: a[1], x: a[2], y: a[3], rot: a[4], held: !!a[5], face: a[6], blink: !!a[7] })),
-    pu: s.pu.map(a => ({ x: a[0], y: a[1], w: a[2], t: a[3] })),
+    pu: s.pu.map(a => ({ x: a[0], y: a[1], w: a[2], t: a[3], k: a[4] ? 'water' : 'melon' })),
   };
 }

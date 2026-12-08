@@ -259,6 +259,13 @@ class View {
       case 'go': SFX.go(); this.banner('يلا!', '#ffd23f', 1.0, 150); break;
       case 'round': SFX.round(); break;
       case 'champ': SFX.round(); break;
+      case 'pc': this.banner('انقطعت الكهرباء!', '#ffd23f', 1.8, 80); SFX.powerOff(); break;
+      case 'gen': this.banner('اشتغلت المولدة', '#b8f5b0', 1.4, 64); SFX.genStart(); break;
+      case 'tank': this.banner('التانكي فاض!', '#9fe0ff', 1.6, 80); SFX.splash(); break;
+      case 'kite': this.pop(e.x, e.y - 30, 'طيارة ورق!', '#ffd23f', 50); SFX.whoosh(1); break;
+      case 'truck': this.banner('سيارة الغاز وصلت!', '#ffe066', 1.6, 70); SFX.gas(); break;
+      case 'boing': this.pop(e.x, e.y - 40, 'بوينگ!', '#9fe0ff', 60); SFX.boing(); break;
+      case 'sudden': this.banner('طوّلتوا! الضربات صارت أقوى', '#ff8f6b', 2, 56); break;
     }
   }
 
@@ -301,7 +308,7 @@ class View {
     // برك البطيخ
     for (const u of rs.pu) {
       g.globalAlpha = Math.min(1, u.t / 1.5) * 0.85;
-      g.fillStyle = '#c93848'; g.beginPath(); g.ellipse(u.x, u.y + 2, u.w / 2, 7, 0, 0, 7); g.fill();
+      g.fillStyle = u.k === 'water' ? '#5fb0f0' : '#c93848'; g.beginPath(); g.ellipse(u.x, u.y + 2, u.w / 2, 7, 0, 0, 7); g.fill();
       g.fillStyle = '#e8606d'; g.beginPath(); g.ellipse(u.x - 10, u.y + 1, u.w / 3, 3, 0, 0, 7); g.fill();
       g.fillStyle = '#1a1a1a';
       for (let i = -3; i <= 3; i++) g.fillRect(u.x + i * 19, u.y + (i % 2 ? 0 : 3), 3, 2);
@@ -347,7 +354,7 @@ class View {
       g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(p.x, p.y + 1, 26, 6, 0, 0, 7); g.fill();
       g.strokeStyle = PCOL[meta.col % 8]; g.lineWidth = 3; g.beginPath(); g.ellipse(p.x, p.y + 1, 28, 7, 0, 0, 7); g.stroke();
     }
-    if ((p.fl & 4) && Math.floor(this.time * 12) % 2) g.globalAlpha = 0.45;
+    if ((p.fl & 4) && rs.ph === 'play' && Math.floor(this.time * 12) % 2) g.globalAlpha = 0.45;
 
     let shk = 0;
     if (p.charge >= 0) shk = (Math.random() - 0.5) * 4 * Math.min(1, p.charge + 0.2);
@@ -367,7 +374,10 @@ class View {
         this.star(g, p.x + Math.cos(an) * 22, p.y - 118 + Math.sin(an) * 6, 6, '#ffe066');
       }
     }
-    // الاسم
+    if (!this.hideNames) this.drawName(g, p, meta);
+  }
+
+  drawName(g, p, meta) {
     g.font = `22px ${FONT_FUN}`; g.textAlign = 'center';
     const ny = p.y - (p.fl & 8 ? 150 : 128);
     const tw = g.measureText(meta.name).width + 18;
@@ -660,15 +670,17 @@ class View {
       g.globalAlpha = alive ? 1 : 0.45;
       g.fillStyle = 'rgba(16,12,28,0.72)'; this.rrect(g, x, y, cw, chh, 12); g.fill();
       g.fillStyle = col; this.rrect(g, x + cw - 7, y + 6, 4, chh - 12, 2); g.fill();
-      g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = `13px ${FONT_UI}`;
-      g.fillText(m.name, x + cw - 14, y + 20);
+      const narrow = cw < 125, d = p.dmg;
+      g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = `${narrow ? 11 : 13}px ${FONT_UI}`;
+      g.save(); g.beginPath(); g.rect(x + 4, y, cw - 14, chh); g.clip();
+      g.fillText(m.name, x + cw - (narrow ? 12 : 14), y + (narrow ? 16 : 20));
+      g.restore();
       // انتصارات
-      for (let k = 0; k < G.TARGET_WINS; k++) { g.fillStyle = k < p.wins ? '#ffd23f' : 'rgba(255,255,255,0.18)'; g.beginPath(); g.arc(x + cw - 18 - k * 13, y + 38, 4.5, 0, 7); g.fill(); }
-      g.textAlign = 'left';
-      const d = p.dmg;
+      for (let k = 0; k < G.TARGET_WINS; k++) { g.fillStyle = k < p.wins ? '#ffd23f' : 'rgba(255,255,255,0.18)'; g.beginPath(); if (narrow) g.arc(x + 10 + k * 9, y + 13, 3, 0, 7); else g.arc(x + cw - 18 - k * 13, y + 38, 4.5, 0, 7); g.fill(); }
       g.fillStyle = !alive ? '#888' : d < 50 ? '#fff' : d < 100 ? '#ffe066' : d < 150 ? '#ff9a3a' : '#ff4b4b';
-      g.font = `${alive ? 26 : 20}px ${FONT_FUN}`;
-      g.fillText(alive ? d + '%' : '✕', x + 10, y + 38);
+      g.font = `${alive ? (narrow ? 22 : 26) : 20}px ${FONT_FUN}`;
+      g.textAlign = narrow ? 'center' : 'left';
+      g.fillText(alive ? d + '%' : '✕', narrow ? x + cw / 2 - 3 : x + 10, y + (narrow ? 44 : 38));
       g.globalAlpha = 1;
     });
   }

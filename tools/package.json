@@ -11,5 +11,9 @@
   "license": "ISC",
   "dependencies": {
     "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "three": "^0.170.0"
   }
 }

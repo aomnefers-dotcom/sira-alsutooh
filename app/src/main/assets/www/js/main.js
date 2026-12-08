@@ -10,8 +10,14 @@ const $ = id => document.getElementById(id);
 if (!IN_APP) document.body.classList.add('web');
 
 const cv = $('cv');
-const view = new View(cv);
 const store = { get(k, d) { try { const v = localStorage.getItem('sira_' + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('sira_' + k, v); } catch (e) { } } };
+// رسوم 3D، وإذا التلفون ما يدعمها نرجع للرسوم الخفيفة
+let USE3D = store.get('gfx', '3d') === '3d' && !!window.View3D;
+let view;
+try { view = USE3D ? new View3D($('cv3'), cv) : new View(cv); } catch (e) { USE3D = false; view = new View(cv); }
+if (!USE3D) $('cv3').style.display = 'none';
+function preview(c, s, col) { if (USE3D && window.drawSkinPreview3D && drawSkinPreview3D(c, s, col)) return; drawSkinPreview(c, s, col); }
+let ambOn = store.get('amb', '1') === '1';
 
 let myName = store.get('name', '');
 let mySkin = +store.get('skin', Math.floor(Math.random() * SKINS.length)) % SKINS.length;
@@ -31,7 +37,7 @@ function toast(msg, ms, good) { const t = $('toast'); t.textContent = msg; t.sty
 
 function refreshSkin() {
   $('skinName').textContent = SKINS[mySkin].n;
-  drawSkinPreview($('skinCv'), mySkin, null);
+  preview($('skinCv'), mySkin, null);
   if (!$('nameIn').value) $('nameIn').placeholder = SKINS[mySkin].n;
 }
 function playerName() { const v = $('nameIn').value.trim(); return v || SKINS[mySkin].n; }
@@ -44,6 +50,11 @@ $('bHelp').onclick = () => show('help');
 $('helpBack').onclick = () => show('menu');
 $('bMute').onclick = () => { SFX.setMuted(!SFX.muted); $('bMute').textContent = SFX.muted ? '🔇' : '🔊'; store.set('mute', SFX.muted ? 1 : 0); };
 if (store.get('mute', 0) == 1) { SFX.setMuted(true); $('bMute').textContent = '🔇'; }
+function ambLabel() { const t = ambOn ? '🏙️ أصوات الحارة' : '🏙️ بلا أصوات الحارة'; $('bAmb').textContent = t; $('bAmb2').textContent = t; }
+$('bAmb').onclick = $('bAmb2').onclick = () => { ambOn = !ambOn; store.set('amb', ambOn ? '1' : '0'); ambLabel(); };
+ambLabel();
+$('bGfx').textContent = USE3D ? 'رسوم 3D' : 'رسوم خفيفة';
+$('bGfx').onclick = () => { store.set('gfx', USE3D ? '2d' : '3d'); location.reload(); };
 document.addEventListener('pointerdown', () => SFX.init(), { capture: true });
 document.addEventListener('touchstart', () => SFX.init(), { capture: true, passive: true });
 
@@ -229,7 +240,7 @@ function renderPlayers(el, ps, canKick) {
     const n = document.createElement('div'); n.className = 'nm'; n.textContent = (p.b ? '🤖 ' : '') + p.n; n.style.color = PCOL[p.c % 8]; d.appendChild(n);
     if (canKick && p.b) { const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.onclick = () => { world.removePlayer(p.id); syncLobby(); }; d.appendChild(x); }
     el.appendChild(d);
-    requestAnimationFrame(() => drawSkinPreview(c, p.s, p.c));
+    requestAnimationFrame(() => preview(c, p.s, p.c));
   }
 }
 
@@ -506,9 +517,10 @@ function frame(ts) {
     view.drawDemo = true;
     view.draw(drs, dt);
     view.meta = savedMeta; view.me = savedMe;
-    if (screen === 'menu' && Math.floor(ts / 100) % 3 === 0) drawSkinPreview($('skinCv'), mySkin, null);
+    if (screen === 'menu' && !USE3D && Math.floor(ts / 100) % 3 === 0) preview($('skinCv'), mySkin, null);
   }
 
+  SFX.ambient(inGame && rs ? rs.env : null, ambOn, dt);
   if (mode === 'client' && client && client.ready && (sendPending || performance.now() - lastSent > 100)) sendInputNow();
   requestAnimationFrame(frame);
 }

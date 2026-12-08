@@ -16,7 +16,7 @@
 :root { --gold: #ffd23f; --ink: #140c1e; --panel: rgba(20, 14, 34, 0.82); --line: rgba(255, 255, 255, 0.12); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #16203a; color: #fff; font-family: 'Cairo', sans-serif; font-weight: 700; touch-action: none; overscroll-behavior: none; }
-canvas#cv { position: fixed; inset: 0; display: block; }
+canvas#cv3, canvas#cv { position: fixed; inset: 0; display: block; }
 .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 .screen.on { display: flex; }
 .dim { background: radial-gradient(ellipse at center, rgba(12, 8, 22, 0.35), rgba(12, 8, 22, 0.78)); }
@@ -69,6 +69,7 @@ input.txt:focus { border-color: var(--gold); }
 </style>
 </head>
 <body>
+<canvas id="cv3"></canvas>
 <canvas id="cv"></canvas>
 
 <!-- القائمة الرئيسية -->
@@ -84,6 +85,8 @@ input.txt:focus { border-color: var(--gold); }
         <div class="row" style="justify-content:center">
           <button class="btn ghost small" id="bHelp">شلون ألعب؟</button>
           <button class="btn ghost small" id="bMute">🔊</button>
+          <button class="btn ghost small" id="bAmb">🏙️ أصوات الحارة</button>
+          <button class="btn ghost small" id="bGfx">3D</button>
         </div>
       </div>
     </div>
@@ -141,6 +144,8 @@ input.txt:focus { border-color: var(--gold); }
       <div class="k">الحركة</div><div>إصبعك على يسار الشاشة يحرّكك. اسحب لفوق حتى تقفز. تكدر تقفز قفزتين بالهوا.</div>
       <div class="k">ضرب</div><div>نقرة = دفرة سريعة. دوس وخليه = تشحن «شلوت» قوي، وكل ما تطوّل يصير أقوى.</div>
       <div class="k">مسك</div><div>تلتقط غرض جنبك، أو تمسك واحد من الشلة وترفعه فوق راسك وترميه. اللي ينمسك يدوس أزرار هواية حتى يفلت.</div>
+      <div class="k">الأجواء</div><div>كل جولة بوقت مختلف: فجر، ظهر، غروب، ليل. والمطر يخلي السطح يزلّگ، والعجاج يدفع الكل. وبالليل ممكن تنقطع الكهرباء وتبقى بس أضوية التلفونات.</div>
+      <div class="k">مفاجآت</div><div>التانكي يفيض ويبلل السطح، وطيارة ورق تسحب واحد منكم، وسيارة الغاز تدخل الزقاق، فاللي يطيح عليها ينط لفوق ويرجع.</div>
     </div>
     <div class="items-row">
       <span>🥿 <b>النعال</b>: ترميه ويرجع للگاع</span>
@@ -157,6 +162,7 @@ input.txt:focus { border-color: var(--gold); }
   <div class="panel col" style="align-items:center;min-width:240px">
     <div class="title2">استراحة</div>
     <button class="btn green" id="bResume">كمّل</button>
+    <button class="btn ghost small" id="bAmb2">🏙️ أصوات الحارة</button>
     <button class="btn ghost" id="bQuit">اطلع للقائمة</button>
   </div>
 </div>
@@ -168,6 +174,7 @@ input.txt:focus { border-color: var(--gold); }
 <script src="js/audio.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/view.js"></script>
+<script src="js/view3d.bundle.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
