@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+// رقم النسخة يزيد تلقائياً مع كل بناء على GitHub
+def runNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+
+android {
+    namespace 'com.sira.sutooh'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.sira.sutooh'
+        minSdk 26
+        targetSdk 34
+        versionCode runNumber
+        versionName "1.0.${runNumber}"
+    }
+
+    // مفتاح توقيع ثابت: كل نسخة جديدة تتنصّب فوق القديمة بدون حذف
+    signingConfigs {
+        release {
+            storeFile file('sira-release.jks')
+            storePassword 'sira2026'
+            keyAlias 'sira'
+            keyPassword 'sira2026'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+    androidResources {
+        noCompress += ['woff2']
+    }
+}
